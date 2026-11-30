@@ -1027,6 +1027,7 @@ function conversationCards(threads) {
     for (let messageIndex = 0; messageIndex < messages.length; messageIndex++) {
       const question = messages[messageIndex]
       if (question.kind !== 'user') continue
+      if (Array.isArray(thread.archivedTurns) && thread.archivedTurns.includes(question.sourceSeq)) continue
       const replies = []
       const errors = []
       const turnMessages = [question]
@@ -1073,8 +1074,11 @@ function conversationCards(threads) {
     const latestTurn = turns.at(-1)
     if (liveReply?.running && latestTurn !== undefined && (latestTurn.answer === null || latestTurn.answer.pending === true)) latestTurn.answer = { kind: 'assistant', text: liveReply.text, pending: true, at: new Date().toISOString() }
     if (turns.length === 0) {
-      // A DSH session containing only execution/context has no user turn.
-      if (typeof thread.dshSessionId === 'string') {
+      // A DSH session containing only execution/context has no user turn, so it
+      // contributes no card — unless it is a fork point: a rewind branch has no
+      // messages of its own yet, and the canvas must still show where it starts.
+      const isFork = (typeof thread.sourceSeedLength === 'number' && thread.sourceSeedLength > 0) || thread.parentId !== null
+      if (typeof thread.dshSessionId === 'string' && !isFork) {
         cardsByThread.set(thread.id, turns)
         continue
       }
@@ -1098,6 +1102,7 @@ function conversationCards(threads) {
       answer: null,
       error: null,
       processCount: 0,
+      isStart: isFork,
       })
     }
     turns.at(-1).canContinue = true
@@ -1288,7 +1293,7 @@ function conversationCard(card, graph, overview = false) {
   const answerText = String(card.answer?.text ?? '')
   const faceAnswer = overview
     ? `<p class="card-overview-summary">${escapeHtml(answerText.slice(0, 180) || (card.error === null ? '等待助手回复' : '本轮未完成'))}</p>`
-    : card.answer === null ? (card.error === null ? '<p class="thread-answer-empty">等待助手回复</p>' : '')
+    : card.answer === null ? (card.error === null ? `<p class="thread-answer-empty">${card.isStart ? '分支起点 · 从这里继续' : '等待助手回复'}</p>` : '')
       : `${renderMarkdown(answerText.slice(0, MAP_FACE_TEXT), !card.answer.pending)}${answerText.length > MAP_FACE_TEXT ? '<p class="card-face-notice">点击卡片查看完整回答</p>' : ''}${card.answer.pending ? '<p class="thread-answer-pending">正在回复</p>' : ''}`
   const question = String(card.question ?? '').slice(0, 800)
   return `<article class="thread-card ${selected}${overview ? ' card-overview' : ''}${card.isConclusion ? ' conclusion-card' : ''}" data-card-id="${escapeHtml(card.id)}" data-position-key="${escapeHtml(card.positionKey)}" data-thread="${card.dshThreadId}" style="left:${card.position.x}px;top:${card.position.y}px;--thread-color:#3478f6">
@@ -1297,7 +1302,7 @@ function conversationCard(card, graph, overview = false) {
     <div class="thread-card-head" data-card-drag-title><span class="topic-dot"></span><button class="thread-title" data-action="select-card" data-thread="${card.dshThreadId}" data-card="${escapeHtml(card.id)}" title="单击阅读 · 拖动移动 · 双击查看完整会话：${escapeHtml(question)}">${escapeHtml(question)}</button></div>
     <div class="thread-meta"><span>${source}</span><span>第 ${card.turnIndex + 1} 轮</span>${card.error === null ? '' : '<span class="card-error-status">失败</span>'}${card.processCount > 0 ? `<span class="card-process-count">工具 ${card.processCount}</span>` : ''}</div>
     <div class="thread-answer">${faceAnswer}${card.error === null ? '' : `<p class="thread-answer-error">本轮失败：${escapeHtml(String(card.error.text ?? '').slice(0, 300))}</p>`}</div>
-    <footer><button data-action="show-thread" data-thread="${card.dshThreadId}" data-card="${escapeHtml(card.id)}" title="查看完整会话" aria-label="查看完整会话"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M2 8.5 8 2.5l6 6V13.5a.5.5 0 0 1-.5.5h-11a.5.5 0 0 1-.5-.5Z"/><path d="M6.2 14v-3.6a1.8 1.8 0 0 1 3.6 0V14" /></svg>详情</button><button data-action="open-dsh" data-thread="${card.dshThreadId}" data-seq="${Number.isInteger(card.sourceSeq) ? card.sourceSeq : ''}" title="在 DSH 中打开" aria-label="在 DSH 中打开"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.5H4.5A1.5 1.5 0 0 0 3 5v6.5A1.5 1.5 0 0 0 4.5 13H11a1.5 1.5 0 0 0 1.5-1.5V9"/><path d="M9.5 3.5h3v3M12.4 3.6 7.5 8.5"/></svg>DSH</button><button data-action="archive-thread" data-thread="${card.dshThreadId}" title="归档此会话" aria-label="归档此会话"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 5h11M5.5 7v5.5a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1V7"/><path d="M4 5 5 2.8a.7.7 0 0 1 .6-.4h4.8a.7.7 0 0 1 .6.4L12 5M6 9.5h4"/></svg>归档</button></footer>
+    <footer><button data-action="show-thread" data-thread="${card.dshThreadId}" data-card="${escapeHtml(card.id)}" title="查看完整会话" aria-label="查看完整会话"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M2 8.5 8 2.5l6 6V13.5a.5.5 0 0 1-.5.5h-11a.5.5 0 0 1-.5-.5Z"/><path d="M6.2 14v-3.6a1.8 1.8 0 0 1 3.6 0V14" /></svg>详情</button><button data-action="open-dsh" data-thread="${card.dshThreadId}" data-seq="${Number.isInteger(card.sourceSeq) ? card.sourceSeq : ''}" title="在 DSH 中打开" aria-label="在 DSH 中打开"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.5H4.5A1.5 1.5 0 0 0 3 5v6.5A1.5 1.5 0 0 0 4.5 13H11a1.5 1.5 0 0 0 1.5-1.5V9"/><path d="M9.5 3.5h3v3M12.4 3.6 7.5 8.5"/></svg>DSH</button>${Number.isInteger(card.sourceSeq) ? `<button data-action="archive-turn" data-thread="${card.dshThreadId}" data-seq="${card.sourceSeq}" title="归档这一轮（只隐藏这一轮）" aria-label="归档本轮"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 5h11M5.5 7v5.5a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1V7"/><path d="M4 5 5 2.8a.7.7 0 0 1 .6-.4h4.8a.7.7 0 0 1 .6.4L12 5"/></svg>归档本轮</button>` : ''}</footer>
   </article>`
 }
 
@@ -2141,6 +2146,7 @@ function canvasScopeControls(threads) {
 }
 
 function canvasBottomControls() {
+  const archivedCount = (state.workspace?.threads ?? []).reduce((sum, thread) => sum + (Array.isArray(thread.archivedTurns) ? thread.archivedTurns.length : 0), 0)
   return `<div class="canvas-bottom-controls" data-morph-key="canvas-bottom-controls">
     <div class="canvas-controls canvas-control-group canvas-tool-controls" role="group" aria-label="画布工具">
       <button type="button" data-action="canvas-tool" data-canvas-tool="select" aria-pressed="${canvasTool === 'select'}" aria-label="选择与阅读" title="选择与阅读（V）"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m3 2 10 6-4.5 1L7 13Z"/></svg></button>
@@ -2154,6 +2160,7 @@ function canvasBottomControls() {
       <button type="button" data-action="zoom-in" aria-label="放大" title="放大（+）"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></svg></button>
     </div>
     ${state.selectedCardIds.size > 0 ? `<div class="canvas-controls canvas-control-group canvas-conclude-controls" role="group" aria-label="归并选中"><button type="button" data-action="conclude-selection" title="把选中的卡片归并成一个结论"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1Z"/><path d="M5 6h6M5 8.5h4M5 11h3"/></svg>归并选中 ${state.selectedCardIds.size}</button></div>` : ''}
+    ${archivedCount > 0 ? `<div class="canvas-controls canvas-control-group" role="group" aria-label="恢复归档"><button type="button" data-action="restore-archived" title="把所有已归档的轮次重新显示出来">恢复归档 ${archivedCount}</button></div>` : ''}
   </div>`
 }
 
@@ -2395,7 +2402,7 @@ function renderCardInspector(card) {
   if (thread === null) return ''
   const process = inspectorProcessEntries(messages).slice(0, 12)
   const answer = card.answer === null
-    ? card.error === null ? '<p class="card-inspector-pending">等待助手回复</p>' : ''
+    ? card.error === null ? `<p class="card-inspector-pending">${card.isStart ? '分支起点 · 从这里继续对话' : '等待助手回复'}</p>` : ''
     : `<article class="card-inspector-answer">${renderMarkdown(card.answer.text, !card.answer.pending)}${card.answer.pending ? '<p class="card-inspector-pending">正在回复</p>' : ''}</article>`
   const error = card.error === null ? '' : `<section class="card-inspector-error" role="alert"><strong>本轮未完成</strong><p>${escapeHtml(card.error.text)}</p></section>`
   const processRecordsHtml = process.length === 0 ? '' : processRecords(process, `${thread.id}:${card.id}:inspector`)
@@ -2407,8 +2414,15 @@ function renderCardInspector(card) {
   const concludeAction = thread.dshSessionId === null || thread.dshSessionId === undefined
     ? ''
     : `<button type="button" data-action="conclude-card" data-thread="${thread.id}" data-card="${escapeHtml(card.id)}"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1Z"/><path d="M5 6h6M5 8.5h4M5 11h3"/></svg>归并成结论</button>`
+  const archiveTurnAction = Number.isInteger(card.sourceSeq)
+    ? `<button type="button" data-action="archive-turn" data-thread="${thread.id}" data-seq="${card.sourceSeq}" title="从画布隐藏这一轮（不改会话内容）"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 5h11M5.5 7v5.5a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1V7"/><path d="M4 5 5 2.8a.7.7 0 0 1 .6-.4h4.8a.7.7 0 0 1 .6.4L12 5"/></svg>归档本轮</button>`
+    : ''
+  const deleteThreadAction = `<button type="button" data-action="delete-thread" data-thread="${thread.id}" title="从画布移除这张卡片（不删除 DSH 会话内容）"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 4.5 7 7m0-7-7 7"/></svg>删除卡片</button>`
+  const rewindTurnAction = Number.isInteger(card.answer?.sourceSeq)
+    ? `<button type="button" data-action="rewind-turn" data-thread="${thread.id}" data-seq="${card.answer.sourceSeq}" title="从这一轮分叉出新会话，原会话保留"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8a5 5 0 1 0 1.5-3.6"/><path d="M3 3.5v3h3"/></svg>回退到此</button>`
+    : ''
   const notices = messages.map(message => bodyNotice(thread, message)).filter(Boolean)
-  return `<aside class="card-inspector${state.inspectorOpening ? ' is-opening' : ''}" aria-label="卡片详情" data-inspector-card="${escapeHtml(card.id)}"><header class="card-inspector-head"><div><div class="card-inspector-meta"><span>第 ${card.turnIndex + 1} 轮</span>${card.error === null ? '' : '<span class="card-inspector-error-status">失败</span>'}${process.length > 0 ? `<span>工具 ${process.length}</span>` : ''}</div><h2 title="${escapeHtml(card.question)}">${escapeHtml(card.question)}</h2></div><button class="card-inspector-close" type="button" data-action="close-card-inspector" aria-label="关闭卡片详情" title="关闭"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m4.5 4.5 7 7m0-7-7 7"/></svg></button></header><div class="card-inspector-scroll">${error}${answer}${processRecordsHtml}${notices[0] ?? ''}</div><footer class="card-inspector-actions">${continueAction}${branch}${concludeAction}${openDshAction}</footer></aside>`
+  return `<aside class="card-inspector${state.inspectorOpening ? ' is-opening' : ''}" aria-label="卡片详情" data-inspector-card="${escapeHtml(card.id)}"><header class="card-inspector-head"><div><div class="card-inspector-meta"><span>第 ${card.turnIndex + 1} 轮</span>${card.error === null ? '' : '<span class="card-inspector-error-status">失败</span>'}${process.length > 0 ? `<span>工具 ${process.length}</span>` : ''}</div><h2 title="${escapeHtml(card.question)}">${escapeHtml(card.question)}</h2></div><button class="card-inspector-close" type="button" data-action="close-card-inspector" aria-label="关闭卡片详情" title="关闭"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m4.5 4.5 7 7m0-7-7 7"/></svg></button></header><div class="card-inspector-scroll">${error}${answer}${processRecordsHtml}${notices[0] ?? ''}</div><footer class="card-inspector-actions">${continueAction}${branch}${concludeAction}${archiveTurnAction}${rewindTurnAction}${openDshAction}${deleteThreadAction}</footer></aside>`
 }
 
 function detailPage(thread) {
@@ -3568,6 +3582,72 @@ app.addEventListener('click', async event => {
       }).filter(id => typeof id === 'string' && id !== '')
       if (sessionIds.length > 0) openConclusionForm({ sessionIds, cwd: state.workspace?.path ?? undefined })
       else setError('选中的卡片没有对应的 DSH 会话，无法归并')
+      return
+    }
+    if (button.dataset.action === 'archive-turn') {
+      const threadId = button.dataset.thread
+      const seq = Number(button.dataset.seq)
+      const target = threadsById().get(threadId)
+      const existing = Array.isArray(target?.archivedTurns) ? target.archivedTurns : []
+      fetch(`/synapse/api/threads/${encodeURIComponent(threadId)}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ archivedTurns: [...existing, seq] }),
+      }).then(() => location.reload()).catch(() => setError('归档失败'))
+      return
+    }
+    if (button.dataset.action === 'delete-thread') {
+      const threadId = button.dataset.thread
+      if (!window.confirm('从画布移除这张卡片？DSH 会话内容不会删除。')) return
+      try {
+        await api(`/synapse/api/threads/${encodeURIComponent(threadId)}`, { method: 'DELETE' })
+        location.reload()
+      } catch (error) {
+        setError(error)
+      }
+      return
+    }
+    if (button.dataset.action === 'restore-archived') {
+      const targets = (state.workspace?.threads ?? []).filter(thread => Array.isArray(thread.archivedTurns) && thread.archivedTurns.length > 0)
+      try {
+        await Promise.all(targets.map(thread => api(`/synapse/api/threads/${encodeURIComponent(thread.id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ archivedTurns: [] }),
+        })))
+        location.reload()
+      } catch (error) {
+        setError(error)
+      }
+      return
+    }
+    if (button.dataset.action === 'rewind-turn') {
+      const threadId = button.dataset.thread
+      const seq = Number(button.dataset.seq)
+      const target = threadsById().get(threadId)
+      if (!target?.dshSessionId) { setError('该卡片没有对应的 DSH 会话'); return }
+      try {
+        const session = await dshRpc('synapse:fork-session', { sessionId: target.dshSessionId, atSeq: seq })
+        // Register the fork as a child of the source thread, so the canvas draws
+        // the branch edge instead of leaving an orphan card. `branch` adopts the
+        // projected thread when session/created already won the race.
+        const result = await api(`/synapse/api/threads/${threadId}/branch`, {
+          method: 'POST',
+          body: JSON.stringify({
+            title: `回退：${String(target.title ?? '').slice(0, 36)}`,
+            dshSessionId: session.id,
+            dshSessionTitle: session.title,
+          }),
+        })
+        if (state.workspace !== null && !state.workspace.threads.some(item => item.id === result.thread.id || item.dshSessionId === result.thread.dshSessionId)) {
+          state.workspace.threads.push(result.thread)
+        }
+        state.activeId = result.thread.id
+        invalidateCanvasGraph()
+        render()
+        await refreshProjection()
+      } catch (error) {
+        setError(error)
+      }
       return
     }
     if (button.dataset.action === 'open-branch' && thread !== undefined) {
