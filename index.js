@@ -217,6 +217,13 @@ export class WorkspaceStore {
       const { workspace, thread } = this.locateThread(threadId)
       if (input?.title !== undefined) thread.title = requiredText(input.title, MAX_TITLE_LENGTH, 'title')
       if (input?.position !== undefined) thread.position = positionOf(input.position)
+      if (input?.archivedTurns !== undefined) {
+        // Turn-level archive: hide one user/assistant round from the canvas
+        // without touching the session log. Stored by the question's source seq.
+        thread.archivedTurns = Array.isArray(input.archivedTurns)
+          ? [...new Set(input.archivedTurns.filter(seq => Number.isSafeInteger(seq) && seq >= 0))]
+          : []
+      }
       thread.updatedAt = new Date().toISOString()
       workspace.updatedAt = thread.updatedAt
       return structuredClone(thread)
