@@ -1,0 +1,13 @@
+# dsh-synapse-conclusion extends the Synapse canvas with conclusion nodes.
+# It reuses the existing DSH server rather than running a second application.
+- insert:
+    - id: synapse-conclusion
+      name: dsh-synapse-conclusion
+      config:
+        # Separate metadata file so a fork never shares state with dsh-synapse.
+        dataFile: !!js dshHomePath('synapse-conclusion/workspaces.json')
+        autoProjection: true
+        projectionWorkspaceTitle: DSH 任务
+        # Extra authorities the Host check accepts (host or host:port);
+        # localhost and 127.0.0.1 are always allowed.
+        trustedHosts: []
