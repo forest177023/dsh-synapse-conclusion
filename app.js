@@ -2310,6 +2310,13 @@ function openConclusionForm({ sessionIds, cwd }) {
   const panel = document.createElement('div')
   panel.id = 'synapse-conclusion-form'
   panel.className = 'conclusion-form'
+  const targetOptions = (state.workspace?.threads ?? [])
+    .filter(thread => typeof thread.dshSessionId === 'string' && thread.dshSessionId !== '')
+    .map(thread => {
+      const label = String(thread.title ?? thread.dshSessionTitle ?? '').trim() || '未命名会话'
+      return `<option value="${escapeHtml(thread.dshSessionId)}">${escapeHtml(label.slice(0, 60))}</option>`
+    })
+    .join('')
   panel.innerHTML = `<div class="conclusion-form-backdrop" data-cf-close></div>
     <section class="conclusion-form-panel" role="dialog" aria-modal="true" aria-label="归并成结论">
       <header><h2>归并成结论</h2><button type="button" class="conclusion-form-close" data-cf-close aria-label="关闭">×</button></header>
@@ -2317,7 +2324,7 @@ function openConclusionForm({ sessionIds, cwd }) {
       <label>决策<textarea data-cf-field="decision" rows="3" placeholder="采用了什么方案"></textarea></label>
       <label>约束<textarea data-cf-field="constraints" rows="2" placeholder="以后必须遵守，尽量用肯定句"></textarea></label>
       <label>理由<textarea data-cf-field="reasons" rows="2" placeholder="为什么这样定"></textarea></label>
-      <label class="conclusion-form-check"><input type="checkbox" data-cf-field="inject" checked> 创建后把结论作为消息回注到源会话</label>
+      <label>归并到<select data-cf-field="target"><option value="">不注入（只生成结论会话）</option>${targetOptions}</select></label>
       <footer><span class="conclusion-form-status"></span><button type="button" data-cf-draft>AI 起草</button><button type="button" class="primary" data-cf-submit>创建结论会话</button></footer>
     </section>`
   document.body.append(panel)
@@ -2367,8 +2374,9 @@ function openConclusionForm({ sessionIds, cwd }) {
       })
       const data = await response.json().catch(() => ({}))
       if (!response.ok) { status.textContent = data.error ?? '创建失败'; submit.disabled = false; return }
-      if (panel.querySelector('[data-cf-field="inject"]').checked && sessionIds.length > 0) {
-        post('synapse:inject-conclusion', { sessionId: sessionIds[0], text: conclusionText(body) })
+      const target = panel.querySelector('[data-cf-field="target"]')?.value ?? ''
+      if (target !== '') {
+        post('synapse:inject-conclusion', { sessionId: target, text: conclusionText(body) })
       }
       status.textContent = '已创建，正在刷新…'
       close()
