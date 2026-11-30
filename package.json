@@ -1,0 +1,57 @@
+{
+  "name": "dsh-synapse-conclusion",
+  "version": "0.1.0",
+  "synapseBuild": "fork-0.1.0",
+  "description": "Extended Synapse canvas for DeepSeek Harness: conclusion sessions and merge nodes.",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "session-bodies.js",
+    "client.js",
+    "app.js",
+    "browser-cache.js",
+    "deepseek-mark.svg",
+    "styles.css",
+    "docs",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node --check index.js && node --check session-bodies.js && node --check client.js && node --check browser-cache.js && node --check app.js",
+    "prepare": "pnpm run build"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "license": "MIT",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-api-session-controller",
+        "@deepseek-ai/dsh-api-workspace-controller",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-workspace",
+        "@deepseek-ai/dsh-client-ui-layout"
+      ],
+      "immediately": false
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/forest177023/dsh-synapse-conclusion.git"
+  },
+  "homepage": "https://github.com/forest177023/dsh-synapse-conclusion#readme",
+  "author": "forest177023"
+}
