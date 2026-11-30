@@ -1,7 +1,7 @@
 {
   "name": "dsh-synapse-conclusion",
   "version": "0.1.0",
-  "synapseBuild": "fork-0.1.0",
+  "synapseBuild": "fork-0.1.1",
   "description": "Extended Synapse canvas for DeepSeek Harness: conclusion sessions and merge nodes.",
   "type": "module",
   "main": "index.js",
