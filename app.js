@@ -2305,7 +2305,13 @@ function inspectorProcessEntries(messages) {
 }
 
 function conclusionText(body) {
-  const lines = ['【结论】', body.decision]
+  const count = body.sourceSessionIds.length
+  const lines = [
+    `【分支讨论总结】以下结论来自 ${count} 个分支会话的讨论，已收敛为结论；它不是本会话自身的内容：`,
+    '',
+    '【结论】',
+    body.decision,
+  ]
   if (body.constraints !== '') lines.push('', '【约束】', body.constraints)
   if (body.reasons !== '') lines.push('', '【理由】', body.reasons)
   if (body.sourceSessionIds.length > 0) lines.push('', '【来源】', ...body.sourceSessionIds.map(id => `- ${id}`))
